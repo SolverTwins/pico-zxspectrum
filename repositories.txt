@@ -1,0 +1,9 @@
+PicoDVI https://github.com/fruit-bat/PicoDVI 7ecd692ffab903f5a70aeb4b50fc493ab638657a
+Z80 https://github.com/redcode/Z80 efaa9e0cbcfaced2af508c95b70965607b097457
+Zeta https://github.com/redcode/Zeta 15b9ead5102d51523beddd9432fed014b6d0eec1
+pico-dvi-menu https://github.com/fruit-bat/pico-dvi-menu 66ca27cb71b7a0f56e436c7980356ca4272499ad
+pico-emu-utils https://github.com/fruit-bat/pico-emu-utils f989ab8311da57090bb34c64f628f7c6fec1a05d
+pico-extras https://github.com/fruit-bat/pico-extras bd1c6ddc2e951d3cb534067e79578c73973f3ed0
+pico-hid-host https://github.com/fruit-bat/pico-hid-host 35662a0f2741bbfb5c3783fcc0f9ffb59c28b9d9
+pico-nespad https://github.com/fruit-bat/pico-nespad c62f62f0fc36b9186d2a438e4b272f48a7c9193f
+pimoroni-pico https://github.com/pimoroni/pimoroni-pico 536ba404f6f576cd177ffbda295e01af839d9e7a

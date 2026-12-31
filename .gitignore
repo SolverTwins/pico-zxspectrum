@@ -1,0 +1,22 @@
+build/
+releases/
+releases_bl/
+.cache/
+*.log
+*.uf2
+__pycache__/
+pico_shared/
+pico_lib/
+tusb_xinput/
+/*/
+!/pico-zxspectrum/
+!/patches/
+!/docs/
+!/.github/
+# never: ROMs, BIOS files, discs
+*.zip
+*.7z
+*.rom
+*.chd
+*.pld
+*.dsk

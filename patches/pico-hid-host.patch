@@ -1,0 +1,56 @@
+diff --git a/src/hid_app.c b/src/hid_app.c
+index d66cd2a..15342d2 100644
+--- a/src/hid_app.c
++++ b/src/hid_app.c
+@@ -408,6 +408,11 @@ void __not_in_flash_func(tuh_xinput_report_received_cb)(uint8_t dev_addr, uint8_
+             if (p->wButtons & XINPUT_GAMEPAD_B) values->buttons|=BIT1;
+             if (p->wButtons & XINPUT_GAMEPAD_X) values->buttons|=BIT2;
+             if (p->wButtons & XINPUT_GAMEPAD_Y) values->buttons|=BIT3;
++            // Where most HID pads have them
++            if (p->wButtons & XINPUT_GAMEPAD_LEFT_SHOULDER) values->buttons|=BIT4;
++            if (p->wButtons & XINPUT_GAMEPAD_RIGHT_SHOULDER) values->buttons|=BIT5;
++            if (p->wButtons & XINPUT_GAMEPAD_BACK) values->buttons|=0x100;
++            if (p->wButtons & XINPUT_GAMEPAD_START) values->buttons|=0x200;
+            
+             joystick->has_values = true;
+             joystick->updated = tuh_hid_millis();
+diff --git a/src/hid_host_joy.c b/src/hid_host_joy.c
+index 8d8d848..20f8186 100644
+--- a/src/hid_host_joy.c
++++ b/src/hid_host_joy.c
+@@ -203,6 +203,8 @@ int32_t tuh_hid_simple_joystick_get_axis_value(tusb_hid_simple_axis_t* simple_ax
+ 
+ void tusb_hid_simple_joystick_process_report(tusb_hid_simple_joystick_t* simple_joystick, const uint8_t* report, uint8_t report_length)
+  {   
++  simple_joystick->raw_length = report_length < sizeof(simple_joystick->raw) ? report_length : sizeof(simple_joystick->raw);
++  memcpy(simple_joystick->raw, report, simple_joystick->raw_length);
+   if (simple_joystick->report_length > report_length) {
+     TU_LOG1("HID joystick report too small\r\n");
+     return;
+diff --git a/src/hid_host_joy.h b/src/hid_host_joy.h
+index d1c0d30..ddc711f 100644
+--- a/src/hid_host_joy.h
++++ b/src/hid_host_joy.h
+@@ -83,6 +83,8 @@ typedef struct {
+   tusb_hid_simple_axis_t hat;
+   tusb_hid_simple_buttons_t buttons;
+   tusb_hid_simple_joystick_values_t values;
++  uint8_t raw[8];     // start of the last report, for pads whose descriptor cannot be trusted
++  uint8_t raw_length;
+   uint32_t updated;
+ } tusb_hid_simple_joystick_t;
+ 
+diff --git a/src/tusb_config.h b/src/tusb_config.h
+index 7b49c2a..bae6f43 100644
+--- a/src/tusb_config.h
++++ b/src/tusb_config.h
+@@ -36,7 +36,9 @@
+ 
+ #if CFG_TUSB_MCU == OPT_MCU_RP2040
+ // change to 1 if using pico-pio-usb as host controller for raspberry rp2040
++#ifndef CFG_TUH_RPI_PIO_USB
+ #define CFG_TUH_RPI_PIO_USB   0
++#endif
+ #define BOARD_TUH_RHPORT      CFG_TUH_RPI_PIO_USB
+ #endif
+ 

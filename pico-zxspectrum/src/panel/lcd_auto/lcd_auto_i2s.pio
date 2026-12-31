@@ -1,0 +1,17 @@
+; I2S, 16 bits, stereo, left sample in the upper half. Side-set: bit 0 BCLK, bit 1 LRC.
+; 64 cycles a sample.
+.program lcd_auto_i2s
+.side_set 2
+.wrap_target
+lbit:
+    out pins, 1       side 0b00
+    jmp x-- lbit      side 0b01
+    out pins, 1       side 0b10
+    set x, 14         side 0b11
+rbit:
+    out pins, 1       side 0b10
+    jmp x-- rbit      side 0b11
+    out pins, 1       side 0b00
+public start:
+    set x, 14         side 0b01
+.wrap
