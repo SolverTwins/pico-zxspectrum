@@ -10,11 +10,11 @@ On the RP2350-PiZero the picture goes to an ILI9341 panel when one is connected,
 
 ## Hardware
 
-A **Waveshare RP2350-PiZero** (HW_CONFIG 7) with 8 MB of PSRAM soldered on, with [pico-bootLoader](https://github.com/PicoPlus-devel/pico-bootLoader). It is the only board it has been tried on. The code also compiles for Frank's HSTX boards, where nobody has tried it yet.
+A **Waveshare RP2350-PiZero** (HW_CONFIG 7), with [pico-bootLoader](https://github.com/PicoPlus-devel/pico-bootLoader). It is the only board it has been tried on. The code also compiles for Frank's HSTX boards, where nobody has tried it yet.
 
 The picture goes to HDMI, or to an ILI9341 panel when one is connected: [wiring and touch](https://github.com/SolverTwins/pico-bootLoader-extra/blob/main/docs/SCREEN.md).
 
-**Overclock:** 504 MHz at 1.70 V, well above the official limits of the RP2350. Not every chip will take it. You use it at your own risk.
+It runs at 252 MHz and the normal voltage: no overclock, and the picture is the standard one that any screen takes.
 
 ## Installing
 
