@@ -3,6 +3,7 @@
 #include "menu_gfx.h"
 #if FRENS_GFX_MENU
 #include "repo_code.h"
+#include "splash_picture.h" // from art/, see CMakeLists.txt
 #include "meta_code.h"
 extern "C" {
 #include "core/machine.h"
@@ -24,8 +25,10 @@ void splashPage(MenuGfx::Splash &page)
         {"NES/WII controllers", "@PaintYourDragon"},
         {nullptr, "@adafruit"},
     };
-    page.title = hc_name;
+    page.title = hc_name + 5; // without the "pico-", which would not fit
     page.subtitle = "Home computers for RP2350";
+    page.picture = &splashPicture;
+    page.clip = &splashPictureClip;
     page.credits = credits;
     page.creditCount = sizeof(credits) / sizeof(credits[0]);
     page.link = "github.com/SolverTwins/pico-bootLoader-extra";

@@ -1258,6 +1258,25 @@ static bool play()
     }
 }
 
+// The computer alone, in the list: see hc_run_t
+static void writeRuns()
+{
+    FIL *f = (FIL *)Frens::f_malloc(sizeof(FIL));
+    FILINFO *fi = (FILINFO *)Frens::f_malloc(sizeof(FILINFO));
+    for (const hc_run_t *r = hc_runs; r->name; r++)
+    {
+        char path[96];
+        snprintf(path, sizeof(path), HC_DIR "/%s.run", r->name);
+        if (f_stat(path, fi) == FR_OK || (r->needs && f_stat(r->needs, fi) != FR_OK) || f_open(f, path, FA_WRITE | FA_CREATE_NEW) != FR_OK)
+            continue;
+        UINT n;
+        f_write(f, r->text, (UINT)strlen(r->text), &n);
+        f_close(f);
+    }
+    Frens::f_free(fi);
+    Frens::f_free(f);
+}
+
 // pico-bootLoader hides the program on a board without PSRAM
 bi_decl(bi_program_feature("requires:psram"));
 
@@ -1296,6 +1315,8 @@ int main()
         wiipad_begin();
 #endif
     hc_init(&hcHost);
+    if (!fatal)
+        writeRuns();
     buildOptions();
     menuSetFdsHooks(&discHooks);
 

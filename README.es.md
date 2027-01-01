@@ -14,7 +14,19 @@ La imagen sale por HDMI, o por una pantalla ILI9341 si está conectada: [cablead
 
 Hay dos programas. `picoSpectrum` da 60 imágenes por segundo, que admite cualquier pantalla, y de vez en cuando repite una. `picoSpectrum50` da 50, las mismas que hace el Spectrum, y el movimiento va fino; no todas las teles lo admiten.
 
-**Todavía no se ha probado en una placa**, solo en el PC y en un simulador de la placa. La versión anterior, el [pico-zxspectrum de fruit-bat](https://github.com/fruit-bat/pico-zxspectrum) adaptado a esta placa, está en la rama `v0.9.5`, y con más sonido por adelantado en `main`.
+**Jose lo ha probado en la RP2350-PiZero** (1 de enero de 2027) y va muy bien. Lo nuevo desde entonces, aquí debajo, solo se ha probado en el PC y en un simulador. La versión anterior, el [pico-zxspectrum de fruit-bat](https://github.com/fruit-bat/pico-zxspectrum) adaptado a esta placa, está en la rama `v0.9.6`.
+
+## El ordenador solo
+
+En la lista de juegos salen también los ordenadores. Arrancan sin juego, en su menú o en BASIC.
+
+| Ordenador | ROM que necesita en la tarjeta |
+|---|---|
+| 48K, 128K | Ninguna: van en el programa |
+| +2, 48K español, 128K español, +2 español, Inves Spectrum + | `plus2.rom`, `48es.rom`, `128es.rom`, `plus2es.rom`, `inves.rom` en `/BIOS/ZX` |
+| +3 | `plus3.rom` en `/BIOS`. Sin probar |
+
+Los que no tienen su ROM no salen en la lista. **About**, en los ajustes, enseña la máquina y quién ha hecho cada parte.
 
 ## Instalar
 

@@ -40,6 +40,17 @@ void hc_stop(void);
 void hc_reset(void);
 /* Pictures per second (50 or 60) */
 int hc_fps(void);
+/* The computer alone, with nothing in it: small text files in the folder of the
+ * games, "<name>.run", that the front end writes when they are missing. In them
+ * a line per setting, model=128 or rom=/BIOS/ZX/plus2.rom. One that needs a ROM
+ * of the card is only written when the ROM is there. */
+typedef struct
+{
+    const char *name, *text, *needs; /* needs: a file, or NULL */
+} hc_run_t;
+extern const hc_run_t hc_runs[]; /* ends with a NULL name */
+/* What a .run file says of a setting, in out (at most n bytes); 0 when nothing */
+int hc_runtext(const uint8_t *data, uint32_t size, const char *key, char *out, int n);
 /* Runs one picture, drawn into the framebuffer unless `draw` is 0; returns the
  * stereo samples put in `audio`. */
 int hc_frame(int draw, int16_t *audio);

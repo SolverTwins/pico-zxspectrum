@@ -21,7 +21,17 @@
 #include "rom.h"
 
 const char hc_name[] = "pico-Spectrum";
-const char hc_extensions[] = ".z80 .sna .tap .tzx .dsk";
+const char hc_extensions[] = ".z80 .sna .tap .tzx .dsk .run";
+const hc_run_t hc_runs[] = {
+    {"ZX Spectrum 48K", "model=48\n", 0},
+    {"ZX Spectrum 128K", "model=128\n", 0},
+    {"ZX Spectrum +2", "model=128\nrom=/BIOS/ZX/plus2.rom\n", "/BIOS/ZX/plus2.rom"},
+    {"ZX Spectrum +3", "model=3\n", "/BIOS/plus3.rom"},
+    {"ZX Spectrum 48K Spanish", "model=48\nrom=/BIOS/ZX/48es.rom\n", "/BIOS/ZX/48es.rom"},
+    {"ZX Spectrum 128K Spanish", "model=128\nrom=/BIOS/ZX/128es.rom\n", "/BIOS/ZX/128es.rom"},
+    {"ZX Spectrum +2 Spanish", "model=128\nrom=/BIOS/ZX/plus2es.rom\n", "/BIOS/ZX/plus2es.rom"},
+    {"Inves Spectrum +", "model=48\nrom=/BIOS/ZX/inves.rom\n", "/BIOS/ZX/inves.rom"},
+    {0, 0, 0}};
 
 enum { M48, M128, MP3 };
 typedef struct
@@ -57,7 +67,8 @@ static hc_host_t host;
 static timing_t tm;
 static const uint8_t *waits;
 static const uint8_t *rom[4]; /* of this model */
-static uint8_t *p3rom, *romcopy;
+static uint8_t *p3rom, *romcopy, *ownrom; /* ownrom: the one a .run file names */
+static uint32_t ownsize;
 static uint8_t *map_ram[4];   /* the RAM at each 16K, NULL over a ROM */
 static uint8_t contends[4];
 static uint8_t hide[256];     /* what a write to a ROM changes */
@@ -687,6 +698,12 @@ static void setmodel(int m)
     {
         rom[0] = m == M48 ? zx_rom48 : zx_rom128;
         rom[1] = zx_rom48;
+        if (ownrom)
+        {
+            rom[0] = ownrom;
+            if (ownsize >= 0x8000)
+                rom[1] = ownrom + 0x4000;
+        }
     }
     for (int i = 0; i < 4; i++)
         hadwait[i] = 9; /* all of it again */
@@ -926,10 +943,45 @@ static int isfile(const char *path, const char *ext)
     return p && !strcasecmp(p, ext);
 }
 
+static void ownfree(void)
+{
+    if (ownrom)
+        host.free(ownrom);
+    ownrom = 0;
+}
+
+/* the computer alone */
+static const char *alone(const uint8_t *data, uint32_t size)
+{
+    char v[64];
+    const int set = hc_optval[O_MODEL];
+    int m = M48;
+    if (hc_runtext(data, size, "model", v, sizeof(v)))
+        m = !strcmp(v, "128") ? M128 : v[0] == '3' || v[0] == '+' ? MP3 : M48;
+    if (set) /* chosen in the settings: that one, with its own ROM */
+        m = set - 1;
+    else if (hc_runtext(data, size, "rom", v, sizeof(v)))
+    {
+        ownrom = host.load(v, &ownsize);
+        if (!ownrom || ownsize < (m == M48 ? 0x4000u : 0x8000u))
+        {
+            ownfree();
+            return "Its ROM is not in /BIOS/ZX";
+        }
+    }
+    if (m == MP3 && !needp3())
+        return "The +3 needs /BIOS/plus3.rom";
+    boot(m);
+    return 0;
+}
+
 const char *hc_start(const char *path, uint8_t *data, uint32_t size)
 {
     tapedata = 0;
     fdc_insert(&fdc, 0, 0);
+    ownfree();
+    if (isfile(path, ".run"))
+        return alone(data, size);
     if (isfile(path, ".z80"))
         return z80file(data, size);
     if (isfile(path, ".sna"))
@@ -962,6 +1014,7 @@ void hc_stop(void)
 {
     tapedata = 0;
     fdc_insert(&fdc, 0, 0);
+    ownfree();
 }
 int hc_fps(void) { return 50; }
 void hc_canvas(int *w, int *h) { *w = 320, *h = 240; }

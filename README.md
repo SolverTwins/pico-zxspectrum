@@ -14,7 +14,19 @@ The picture goes to HDMI, or to an ILI9341 panel when one is connected: [wiring 
 
 There are two programs. `picoSpectrum` sends 60 pictures a second, which every screen takes, and shows one of the Spectrum's twice now and then. `picoSpectrum50` sends 50, as many as the Spectrum makes, so movement is smooth; not every television takes that.
 
-**It has not been tried on a board yet**, only on a PC and in a simulator of the board. The earlier version, [fruit-bat's pico-zxspectrum](https://github.com/fruit-bat/pico-zxspectrum) adapted to this board, is in the branch `v0.9.5`, and with more sound kept ready in `main`.
+**Jose has played it on the RP2350-PiZero** (1 January 2027) and it runs very well. What is new since then, below, has only been tried on a PC and in a simulator. The earlier version, [fruit-bat's pico-zxspectrum](https://github.com/fruit-bat/pico-zxspectrum) adapted to this board, is in the branch `v0.9.6`.
+
+## The computer alone
+
+The list of games has the computers too. They start without a game, in their menu or in BASIC.
+
+| Computer | ROM it needs on the card |
+|---|---|
+| 48K, 128K | None: they are in the program |
+| +2, 48K Spanish, 128K Spanish, +2 Spanish, Inves Spectrum + | `plus2.rom`, `48es.rom`, `128es.rom`, `plus2es.rom`, `inves.rom` in `/BIOS/ZX` |
+| +3 | `plus3.rom` in `/BIOS`. Not tried |
+
+Those whose ROM is not there are not listed. **About**, in the settings, shows the machine and who made each part.
 
 ## Installing
 

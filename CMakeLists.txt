@@ -331,6 +331,7 @@ target_include_directories(${projectname} PRIVATE
     pico_shared
     tusb_xinput
     core
+    art/${MACHINE}
     .
 )
 
