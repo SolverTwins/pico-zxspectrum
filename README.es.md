@@ -2,35 +2,52 @@
 
 [In English](README.md)
 
-El [pico-zxspectrum de fruit-bat](https://github.com/fruit-bat/pico-zxspectrum) (licencia MIT), adaptado a la Waveshare RP2350-PiZero y a pico-bootLoader. El emulador y el mérito son suyos.
+El ZX Spectrum 48K, 128K y +3 en un RP2350, para pico-bootLoader, con el menú gráfico de Frank Hoedemakers, teclado en pantalla, cintas que se cargan solas y partidas guardadas.
 
-<img src="docs/zxspectrum.png" width="400">
+<img src="docs/spectrum.png" width="650">
 
 ## Placa
 
-Una **Waveshare RP2350-PiZero** (HW_CONFIG 7), con [pico-bootLoader](https://github.com/PicoPlus-devel/pico-bootLoader). Es la única placa en la que se ha probado. El código también compila para las placas HSTX de Frank, pero ahí no lo ha probado nadie todavía.
+Una **Waveshare RP2350-PiZero** (HW_CONFIG 7) con 8 MB de PSRAM soldada, con [pico-bootLoader](https://github.com/PicoPlus-devel/pico-bootLoader). Va a 252 MHz y con el voltaje normal: sin overclock.
 
-La imagen sale por HDMI, o por una pantalla ILI9341 si está conectada: [cableado y táctil](https://github.com/SolverTwins/pico-bootLoader-extra/blob/main/docs/SCREEN.es.md).
+La imagen sale por HDMI, o por una pantalla ILI9341 si está conectada: [cableado y táctil](https://github.com/SolverTwins/pico-bootLoader-extra/blob/main/docs/SCREEN.md).
 
-Va a 252 MHz y con el voltaje normal: sin overclock, y con la imagen estándar que admite cualquier pantalla.
+Hay dos programas. `picoSpectrum` da 60 imágenes por segundo, que admite cualquier pantalla, y de vez en cuando repite una. `picoSpectrum50` da 50, las mismas que hace el Spectrum, y el movimiento va fino; no todas las teles lo admiten.
+
+**Todavía no se ha probado en una placa**, solo en el PC y en un simulador de la placa. La versión anterior, el [pico-zxspectrum de fruit-bat](https://github.com/fruit-bat/pico-zxspectrum) adaptado a esta placa, está en la rama `v0.9.5`, y con más sonido por adelantado en `main`.
 
 ## Instalar
 
-1. Prepara la tarjeta con [pico-bootLoader](https://github.com/PicoPlus-devel/pico-bootLoader).
-2. Lo más fácil es el paquete completo de [pico-bootLoader-extra](https://github.com/SolverTwins/pico-bootLoader-extra/releases): lleva este programa, su dibujo en el menú y un script de Windows que copia tus juegos a su carpeta.
-3. A mano: copia el `.uf2` en `/emu/7` de la tarjeta y añade su línea a `/emu/computer.txt`:
+Copia los dos `.uf2` a `/emu/7` de la tarjeta de pico-bootLoader y añade a `/emu/computer.txt`:
 
 ```
-picoZXSpectrum;zxspectrum;ZX Spectrum (60 Hz)
-picoZXSpectrum50;zxspectrum50;ZX Spectrum (50 Hz)
+picoSpectrum;zxspectrum;ZX Spectrum (60 Hz)
+picoSpectrum50;zxspectrum50;ZX Spectrum (50 Hz)
 ```
 
-## Qué cambia
+## Archivos en la tarjeta
 
-- Arranca desde el boot loader, y usa mandos NES o SNES con cable y USB.
-- Lee un archivo de teclas junto a cada juego: [JoystickCfg.md](pico-zxspectrum/docs/JoystickCfg.md).
-- Las cintas se cargan solas.
+| Archivo | Dónde |
+|---|---|
+| Juegos: `.z80`, `.sna`, `.tap`, `.tzx` | `/zxspectrum`, en las carpetas que quieras |
+| Discos del +3: `.dsk` | Igual. Necesitan `plus3.rom` (64 KB) en `/BIOS`. Sin probar |
+| El mando de cada juego: `.cfg` | Junto al juego: [JoystickCfg.md](docs/JoystickCfg.md) |
 
-## ¿Algo va mal?
+## Mandos
 
-[Abre una incidencia](https://github.com/SolverTwins/pico-zxspectrum/issues/new/choose) y di qué juego es, qué pasa y qué número sale con START + A. Cada programa tiene su propia lista, para ir arreglando los juegos uno a uno.
+| Mando | ZX Spectrum |
+|---|---|
+| Cruceta y botones | Lo que diga el `.cfg` del juego; sin él, un joystick Kempston |
+| SELECT | Teclado en pantalla: la cruceta mueve y A pulsa. Caps y Sym se quedan fijos hasta pulsarlos otra vez |
+| SELECT + ABAJO / ARRIBA | Guardar / cargar la partida |
+| SELECT + START | Ajustes, y salir del juego |
+| START + A | Imágenes por segundo |
+| Teclado USB | Escribe como el del Spectrum; F12 abre los ajustes |
+
+## Estado
+
+En el PC arrancan 532 volcados y 147 cintas, y una partida guardada sigue con las mismas imágenes en todos. En el simulador de la placa: el menú, un juego, el teclado, los ajustes, una cinta y el programa de 50 Hz. No lleva ratón Kempston ni ULAplus.
+
+Si algo falla, [abre un aviso](https://github.com/SolverTwins/pico-zxspectrum/issues) con el nombre del juego. No adjuntes juegos, por favor.
+
+Cómo se compila, los créditos y la licencia: en el [README en inglés](README.md#building).

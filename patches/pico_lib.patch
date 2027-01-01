@@ -1,0 +1,467 @@
+diff --git a/dvi/dma.cpp b/dvi/dma.cpp
+index e9dbcb1..fbca01e 100644
+--- a/dvi/dma.cpp
++++ b/dvi/dma.cpp
+@@ -45,8 +45,10 @@ namespace dvi
+         };
+     }
+ 
+-    DMA::DMA(const Timing &timing, PIO pio)
++    DMA::DMA(const Timing &timing, PIO pio, bool noOutput)
+     {
++        if (noOutput)
++            return;
+         for (int i = 0; i < N_TMDS_LANES; ++i)
+         {
+             auto sm = i;
+diff --git a/dvi/dma.h b/dvi/dma.h
+index 33b3000..c47deaa 100644
+--- a/dvi/dma.h
++++ b/dvi/dma.h
+@@ -19,7 +19,7 @@ namespace dvi
+     class DMA
+     {
+     public:
+-        DMA(const Timing &timing, PIO pio);
++        DMA(const Timing &timing, PIO pio, bool noOutput = false);
+ 
+         void start();
+         void stop();
+diff --git a/dvi/dvi.cpp b/dvi/dvi.cpp
+index 40cce1d..92fd6b0 100644
+--- a/dvi/dvi.cpp
++++ b/dvi/dvi.cpp
+@@ -10,8 +10,27 @@
+ #include <hardware/pio.h>
+ #include <hardware/gpio.h>
+ #include <hardware/pwm.h>
++#include <hardware/clocks.h>
+ #include <hardware/irq.h>
+ #include <hardware/timer.h>
++#include <hardware/structs/nvic.h>
++
++namespace
++{
++    // irq_set_pending() lives in flash. This runs in the DMA interrupt, which
++    // must keep going while an app erases or programs flash (pico-neogeo
++    // writes a game's data there with the picture on), so the NVIC is
++    // written directly, from SRAM.
++    static inline void __not_in_flash_func(pendFreeBufferIRQ)(int irqNum)
++    {
++#if PICO_RP2040
++        *((io_rw_32 *)(PPB_BASE + M0PLUS_NVIC_ISPR_OFFSET)) = 1u << irqNum;
++#else
++        nvic_hw->ispr[irqNum / 32] = 1u << (irqNum % 32);
++#endif
++    }
++}
++
+ #include <hardware/structs/padsbank0.h>
+ #include <stdio.h>
+ #include <assert.h>
+@@ -25,10 +44,13 @@ namespace dvi
+         DVI *dmaIRQInst_{};
+     }
+ 
+-    DVI::DVI(PIO pio, const Config *cfg, const Timing *timing)
+-        : pio_(pio), config_(cfg), timing_(timing),
+-          dma_(*timing, pio)
++    DVI::DVI(PIO pio, const Config *cfg, const Timing *timing, bool noOutput, bool noLines)
++        : pio_(pio), noOutput_(noOutput), noLines_(noLines), config_(cfg), timing_(timing),
++          dma_(*timing, pio, noOutput)
+     {
++        if (noOutput)
++            return;
++
+         assert(pio_);
+         assert(config_);
+         assert(timing_);
+@@ -108,6 +130,8 @@ namespace dvi
+     void
+     DVI::enableDataIsland()
+     {
++        if (noOutput_)
++            return;
+         enableDataIsland_ = true;
+         dma_.setupInternalDataPacketStream();
+     }
+@@ -135,6 +159,8 @@ namespace dvi
+         if (auto p = releaseTMDSBuffer_[1])
+         {
+             freeTMDSQueue_.enque(std::move(p));
++            if (freeBufferIRQ_ >= 0)
++                pendFreeBufferIRQ(freeBufferIRQ_);
+         }
+         releaseTMDSBuffer_[1] = releaseTMDSBuffer_[0];
+         releaseTMDSBuffer_[0] = nullptr;
+@@ -175,6 +201,8 @@ namespace dvi
+                 {
+                     // Never handed to the DMA, so it can go straight back.
+                     freeTMDSQueue_.enque(validTMDSQueue_.deque().buffer);
++                    if (freeBufferIRQ_ >= 0)
++                        pendFreeBufferIRQ(freeBufferIRQ_);
+                 }
+             }
+             else
+@@ -187,6 +215,7 @@ namespace dvi
+                         if (next.first == lineCounter_)
+                         {
+                             curLast_ = next.first + next.count - 1;
++                            curMulti_ = next.count > 1;
+                             curTMDSBuffer_ = validTMDSQueue_.deque().buffer;
+                         }
+                     }
+@@ -197,15 +226,20 @@ namespace dvi
+                     ++missedLines_;
+                 }
+ 
+-                if (curTMDSBuffer_ && lineCounter_ == curLast_)
++                // Scanlines: the last line of each source row shown on two
++                // or more lines. With 2-line rows (320x240) that is every
++                // odd line, as before; with a custom frame size (rows on 1,
++                // 2 or 3 lines, e.g. 320 rows over 480 lines) a row shown on
++                // one line is never blanked, so no row of the picture is lost.
++                if (enableScanLine_ && (curTMDSBuffer_ ? (curMulti_ && lineCounter_ == curLast_) : (lineCounter_ & 1)))
+                 {
+-                    releaseTMDSBuffer_[0] = curTMDSBuffer_;
+-                    curTMDSBuffer_ = nullptr;
++                    blankLine = true;
+                 }
+ 
+-                if (enableScanLine_ && (lineCounter_ & 1))
++                if (curTMDSBuffer_ && lineCounter_ == curLast_)
+                 {
+-                    blankLine = true;
++                    releaseTMDSBuffer_[0] = curTMDSBuffer_;
++                    curTMDSBuffer_ = nullptr;
+                 }
+             }
+         }
+@@ -218,7 +252,7 @@ namespace dvi
+ 
+         if (prevState != lineState_ && lineState_ == LineState::SYNC)
+         {
+-            ++frameCounter_;
++            frameCounter_ = frameCounter_ + 1;
+         }
+     }
+ 
+@@ -305,6 +339,7 @@ namespace dvi
+                 freeTMDSQueue_.enque(&v);
+             }
+         }
++        if (!noLines_)
+         {
+             // alignment が4なのを期待する…
+             for (auto &v : lineBuffers_)
+@@ -368,6 +403,16 @@ namespace dvi
+             gpio_set_outover(gpio, invert ? GPIO_OVERRIDE_INVERT : GPIO_OVERRIDE_NORMAL);
+         };
+ 
++        // TMDS bit clock = clk_sys / bitClkDiv_. When clk_sys is an exact
++        // multiple of 252 MHz (504, 756 MHz) run the serialiser and the PWM
++        // clock lane at a whole divider, so the CPU can run faster while the
++        // link stays at the standard 252 Mbps (640x480 at 60.00 Hz). Any other
++        // clk_sys keeps the original behaviour: bit rate = clk_sys.
++        {
++            const uint32_t sysHz = clock_get_hz(clk_sys);
++            const uint32_t baseHz = 252000000u;
++            bitClkDiv_ = (sysHz >= 2 * baseHz && sysHz % baseHz == 0) ? sysHz / baseHz : 1;
++        }
+         auto prgOfs = pio_add_program(pio_, &dvi_serialiser_program);
+         for (int i = 0; i < N_TMDS_LANES; ++i)
+         {
+@@ -375,7 +420,7 @@ namespace dvi
+             pio_sm_claim(pio_, sm);
+ 
+             auto pin = config_->pinTMDS[i];
+-            serialiserProgramInit(pio_, sm, prgOfs, pin, N_CHAR_PER_WORD);
++            serialiserProgramInit(pio_, sm, prgOfs, pin, N_CHAR_PER_WORD, bitClkDiv_);
+ 
+             configurePad(pin, config_->invert);
+             configurePad(pin + 1, config_->invert);
+@@ -389,6 +434,7 @@ namespace dvi
+             auto cfg = pwm_get_default_config();
+             pwm_config_set_output_polarity(&cfg, true, false);
+             pwm_config_set_wrap(&cfg, 9);
++            pwm_config_set_clkdiv_int(&cfg, bitClkDiv_);
+             pwm_init(slice, &cfg, false);
+             pwm_set_both_levels(slice, 5, 5);
+ 
+@@ -409,6 +455,8 @@ namespace dvi
+         {
+             int sm = i;
+             mask |= 1u << (sm + PIO_CTRL_SM_ENABLE_LSB);
++            // Restart the dividers together so the three lanes stay in phase.
++            mask |= 1u << (sm + PIO_CTRL_CLKDIV_RESTART_LSB);
+         }
+         if (enable)
+         {
+@@ -556,6 +604,17 @@ namespace dvi
+         validTMDSQueue_.enque({first, count, dstTMDS});
+     }
+ 
++#if PICO_RP2350
++    void __not_in_flash_func(DVI::convertWideRow)(int first, int count, const uint16_t *src, int width, bool rgb555)
++    {
++        const uint32_t t0 = time_us_32();
++        auto dstTMDS = freeTMDSQueue_.deque();
++        rowsWaitUs_ += time_us_32() - t0;
++        encodeTMDSWideRow(dstTMDS->data(), timing_->hActivePixels / N_CHAR_PER_WORD, src, width, rgb555);
++        validTMDSQueue_.enque({first, count, dstTMDS});
++    }
++#endif
++
+     void
+     DVI::encodeLine12bppScaled16_7(TMDSBuffer *dst, int line, const uint16_t *src, size_t size,
+                                    int srcPixelOfs, int dstPixelOfs, int dstPixels)
+diff --git a/dvi/dvi.h b/dvi/dvi.h
+index 39a778c..2550ccd 100644
+--- a/dvi/dvi.h
++++ b/dvi/dvi.h
+@@ -25,7 +25,12 @@ namespace dvi
+         using AudioSample = std::array<int16_t, 2>;
+ 
+     public:
+-        DVI(PIO pio, const Config *cfg, const Timing *timing);
++        // noLines: the application only shows a framebuffer and never asks for a line
++        // buffer (getLineBuffer()), so none is allocated: 6.4 KB.
++        // noOutput: another display shows the picture. Nothing is claimed or sent: only
++        // the audio ring and the frame counter, which that display's driver works, remain.
++        DVI(PIO pio, const Config *cfg, const Timing *timing, bool noOutput = false, bool noLines = false);
++        void tickFrame() { frameCounter_ = frameCounter_ + 1; }
+         void registerIRQThisCore();
+         void unregisterIRQThisCore();
+ 
+@@ -43,6 +48,15 @@ namespace dvi
+         // One row of `width` pixels (a multiple of 4), pixel doubled and centred
+         // between black borders, shown on the `count` output lines from `first`.
+         void __not_in_flash_func(convertScanBuffer12bppRows)(int first, int count, const uint16_t *src, int width);
++        // the same for a row of 321 to 640 pixels, RGB444 or RGB555, over the whole width (RP2350)
++        void convertWideRow(int first, int count, const uint16_t *src, int width, bool rgb555);
++        // Encoding from an interrupt: the DMA interrupt pends irqNum every time
++        // it hands a TMDS buffer back, so a handler on that (lower-priority)
++        // interrupt can encode the next rows while hasFreeTMDSBuffer(), and
++        // the core's thread mode is left free. -1 (the default): not used.
++        void setFreeBufferIRQ(int irqNum) { freeBufferIRQ_ = irqNum; }
++        bool hasFreeTMDSBuffer() { return !freeTMDSQueue_.empty(); }
++
+         uint32_t getFrameCounter() const
+         {
+             return frameCounter_;
+@@ -78,6 +92,10 @@ namespace dvi
+ 
+     private:
+         PIO pio_;
++        bool noOutput_ = false;
++        bool noLines_ = false;
++        uint32_t bitClkDiv_ = 1; // clk_sys / TMDS bit rate (see initSerialiser)
++        int freeBufferIRQ_ = -1;  // see setFreeBufferIRQ()
+         const Config *config_{};
+         const Timing *timing_{};
+         BlankSettings blankSettings_;
+@@ -90,7 +108,9 @@ namespace dvi
+ 
+         DMA dma_;
+ 
+-        uint32_t frameCounter_ = 0;
++        // volatile: written by the DMA interrupt, read in wait loops
++        // (getFrameCounter() is inline: a plain read is hoisted out of them).
++        volatile uint32_t frameCounter_ = 0;
+ 
+         template <class T>
+         struct ResultBuffer
+@@ -162,6 +182,7 @@ namespace dvi
+         util::Queue<TMDSBuffer *> freeTMDSQueue_{N_BUFFERS};
+         TMDSBuffer *curTMDSBuffer_{};
+         int curLast_ = 0; // the last output line of curTMDSBuffer_
++        bool curMulti_ = false; // curTMDSBuffer_ is shown on more than one line
+         TMDSBuffer *releaseTMDSBuffer_[2]{};
+         uint32_t missedLines_ = 0;
+         uint32_t rowsWaitUs_ = 0;
+diff --git a/dvi/dvi_serialiser.pio b/dvi/dvi_serialiser.pio
+index 367a882..0fe1ddb 100644
+--- a/dvi/dvi_serialiser.pio
++++ b/dvi/dvi_serialiser.pio
+@@ -13,7 +13,7 @@
+ namespace dvi
+ {
+ 
+-inline void serialiserProgramInit(PIO pio, uint sm, uint offset, uint data_pins, uint nWords)
++inline void serialiserProgramInit(PIO pio, uint sm, uint offset, uint data_pins, uint nWords, uint clkDiv = 1)
+ {
+     // pio_sm_set_pins_with_mask(pio, sm, 2u << data_pins, 3u << data_pins);
+     // pio_sm_set_pindirs_with_mask(pio, sm, ~0u, 3u << data_pins);
+@@ -26,6 +26,9 @@ inline void serialiserProgramInit(PIO pio, uint sm, uint offset, uint data_pins,
+     sm_config_set_sideset_pins(&c, data_pins);
+     sm_config_set_out_shift(&c, true /* right */, true /* autopull */, 10 * nWords);
+     sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_TX);
++    // One TMDS bit per PIO cycle: an integer divider decouples the bit rate
++    // from clk_sys (e.g. 504 MHz / 2 = 252 Mbps, standard 640x480p60).
++    sm_config_set_clkdiv_int_frac(&c, clkDiv, 0);
+     pio_sm_init(pio, sm, offset, &c);
+     pio_sm_set_enabled(pio, sm, false);
+ }
+diff --git a/dvi/timing.cpp b/dvi/timing.cpp
+index b5c755d..0672876 100644
+--- a/dvi/timing.cpp
++++ b/dvi/timing.cpp
+@@ -22,7 +22,11 @@ namespace dvi
+             .vSyncPolarity = false,
+             .vFrontPorch = 10,
+             .vSyncWidth = 2,
++#if DVI_50HZ // the same lines, and 105 blank ones more
++            .vBackPorch = 138,
++#else
+             .vBackPorch = 33,
++#endif
+             .vActiveLines = 480,
+ 
+             .bitClockKHz = 252000, // placeholder; real value substituted at retrieval
+@@ -34,6 +38,13 @@ namespace dvi
+         static Timing dynamicTiming;
+         dynamicTiming = timing640x480p60_;
+         uint32_t hz = clock_get_hz(clk_sys);
++        // The serialiser runs at clk_sys / div when clk_sys is a whole multiple
++        // (>= 2) of 252 MHz (see DVI::initSerialiser); the TMDS bit clock, and
++        // so the pixel clock the HDMI audio (CTS, samples per line) is derived
++        // from, is divided the same way.
++        const uint32_t baseHz = 252000000u;
++        if (hz >= 2 * baseHz && hz % baseHz == 0)
++            hz /= hz / baseHz;
+         dynamicTiming.bitClockKHz = hz / 1000; // truncate to kHz
+         return &dynamicTiming;
+        // return &timing640x480p60_;
+diff --git a/dvi/tmds_encode.cpp b/dvi/tmds_encode.cpp
+index 353a383..b647c99 100644
+--- a/dvi/tmds_encode.cpp
++++ b/dvi/tmds_encode.cpp
+@@ -7,6 +7,7 @@
+ 
+ #include <pico.h>
+ #include "hardware/interp.h"
++#include "hardware/structs/sio.h"
+ #include <assert.h>
+ 
+ #include <stdio.h>
+@@ -168,7 +169,14 @@ namespace dvi
+     /////////////////////////////////////////////////////////////////////
+     namespace
+     {
+-        constexpr uint32_t __not_in_flash_func(tmdsTableScale16_7_)[] = {
++        // 8 KB of SRAM; an application that does not offer the 8:7 modes can
++        // leave the table in flash (it still works, only slower).
++#if FRENS_TMDS_8_7_IN_FLASH
++        constexpr uint32_t tmdsTableScale16_7_[]
++#else
++        constexpr uint32_t __not_in_flash_func(tmdsTableScale16_7_)[]
++#endif
++            = {
+ #include "tmds_table_scale16_7.h"
+         };
+ 
+@@ -238,4 +246,92 @@ namespace dvi
+         encodeTMDSChannelScaled16_7(dstTMDS + chStride * 1, src, w, 4);
+         encodeTMDSChannelScaled16_7(dstTMDS + chStride * 2, src, w, 8);
+     }
++#if PICO_RP2350
++    /////////////////////////////////////////////////////////////////////
++    // A row of 321 to 640 pixels over the 640 of the line. The pixels are
++    // not doubled as in the encoders above: each output pixel shows the part
++    // of the row it covers, a mix of two source pixels where it covers two,
++    // so no column is lost and all are equally wide (text of 384 pixel
++    // pictures). The SIO's TMDS encoder makes the symbols, two pixels at a
++    // time, so it takes no longer than the tables.
++    namespace
++    {
++        inline __attribute__((always_inline)) uint32_t spread555(uint32_t p) { return (p | p << 16) & 0x03e07c1f; }
++        inline __attribute__((always_inline)) uint32_t spread444(uint32_t p) { return (p | p << 12) & 0x000f0f0f; }
++        // weights that add up to 32 (555) or 16 (444) make each colour a field of 10 or 8 bits
++        inline __attribute__((always_inline)) uint32_t to565of555(uint32_t v) { return (v >> 5 & 0x001f) | (v >> 4 & 0xf800) | (v >> 20 & 0x07e0); }
++        inline __attribute__((always_inline)) uint32_t to565of444(uint32_t v) { return (v >> 3 & 0x001f) | (v & 0xf800) | (v >> 13 & 0x07e0); }
++
++        struct WideOut
++        {
++            uint32_t *p;
++            size_t stride;
++            inline __attribute__((always_inline)) void two(uint32_t a, uint32_t b)
++            {
++                sio_hw->tmds_wdata = a | b << 16;
++                p[0] = sio_hw->tmds_peek_double_l0;
++                p[stride] = sio_hw->tmds_peek_double_l1;
++                p[2 * stride] = sio_hw->tmds_pop_double_l2;
++                p++;
++            }
++        };
++
++        template <bool RGB555>
++        inline __attribute__((always_inline)) void wideRow(WideOut o, const uint16_t *src, uint32_t w)
++        {
++            constexpr uint32_t one = RGB555 ? 32 : 16;
++            const auto in = [](uint32_t p) __attribute__((always_inline)) { return RGB555 ? spread555(p) : spread444(p); };
++            const auto out = [](uint32_t v) __attribute__((always_inline)) { return RGB555 ? to565of555(v) : to565of444(v); };
++            if (w == 384)
++            {
++                // 3 pixels over 5: a, 2/3 a + 1/3 b, b, 1/3 b + 2/3 c, c
++                constexpr uint32_t k = RGB555 ? 21 : 11, l = one - k;
++                for (int i = 0; i < 64; i++, src += 6)
++                {
++                    const uint32_t a = in(src[0]), b = in(src[1]), c = in(src[2]);
++                    const uint32_t d = in(src[3]), e = in(src[4]), f = in(src[5]);
++                    o.two(out(a * one), out(a * k + b * l));
++                    o.two(out(b * one), out(b * l + c * k));
++                    o.two(out(c * one), out(d * one));
++                    o.two(out(d * k + e * l), out(e * one));
++                    o.two(out(e * l + f * k), out(f * one));
++                }
++                return;
++            }
++            // any other width: output pixel i covers i * w to (i + 1) * w, in 640ths of a source pixel
++            uint32_t at = 0, x = 0, a = in(src[0]), first = 0;
++            const uint32_t scale = (one << 16) / w + 1;
++            for (int i = 0; i < 640; i++)
++            {
++                uint32_t v;
++                at += w;
++                if (at < 640)
++                    v = a * one;
++                else
++                {
++                    at -= 640; // so much of it is in the next pixel
++                    const uint32_t b = ++x < w ? in(src[x]) : a, q = at * scale >> 16;
++                    v = a * (one - q) + b * q;
++                    a = b;
++                }
++                if (i & 1)
++                    o.two(first, out(v));
++                else
++                    first = out(v);
++            }
++        }
++    }
++
++    void __not_in_flash_func(encodeTMDSWideRow)(uint32_t *dstTMDS, size_t stride, const uint16_t *src, int w, bool rgb555)
++    {
++        // RGB565: blue on lane 0, green on 1, red on 2; two pixels in a word
++        sio_hw->tmds_ctrl = SIO_TMDS_CTRL_CLEAR_BALANCE_BITS | 5u << SIO_TMDS_CTRL_PIX_SHIFT_LSB |
++                            4u << SIO_TMDS_CTRL_L2_NBITS_LSB | 5u << SIO_TMDS_CTRL_L1_NBITS_LSB | 4u << SIO_TMDS_CTRL_L0_NBITS_LSB |
++                            8u << SIO_TMDS_CTRL_L2_ROT_LSB | 3u << SIO_TMDS_CTRL_L1_ROT_LSB | 13u << SIO_TMDS_CTRL_L0_ROT_LSB;
++        if (rgb555)
++            wideRow<true>({dstTMDS, stride}, src, (uint32_t)w);
++        else
++            wideRow<false>({dstTMDS, stride}, src, (uint32_t)w);
++    }
++#endif
+ }
+diff --git a/dvi/tmds_encode.h b/dvi/tmds_encode.h
+index 5b587bd..b6ad222 100644
+--- a/dvi/tmds_encode.h
++++ b/dvi/tmds_encode.h
+@@ -13,6 +13,7 @@ namespace dvi
+     void encodeTMDSChannel16bpp(uint32_t *dstTMDS, const uint32_t *srcPixel, size_t n,
+                                 int shift, int bits);
+ 
++    void encodeTMDSWideRow(uint32_t *dstTMDS, size_t stride, const uint16_t *src, int w, bool rgb555); // RP2350, 321 to 640 pixels
+     void encodeTMDS_RGB565(uint32_t *dstTMDS, const uint16_t *srcPixel, size_t w);
+     void encodeTMDS_RGB555(uint32_t *dstTMDS, const uint16_t *srcPixel, size_t w);
+ 
