@@ -1801,7 +1801,7 @@ index c0ac451..1e18c07 100644
      ((frens_pixel_t)((((r) >> 3) << 10) | (((g) >> 3) << 5) | ((b) >> 3)))
  #define FRENS_FROM_RGB555(x) ((frens_pixel_t)(x))
 diff --git a/menu.cpp b/menu.cpp
-index 263ed41..1d6b845 100644
+index 263ed41..3492065 100644
 --- a/menu.cpp
 +++ b/menu.cpp
 @@ -10,6 +10,11 @@
@@ -1825,13 +1825,16 @@ index 263ed41..1d6b845 100644
  #define CC(x) (((x >> 1) & 15) | (((x >> 6) & 15) << 4) | (((x >> 11) & 15) << 8))
  const __UINT16_TYPE__ NesMenuPalette[64] = {
      CC(0x39ce), CC(0x1071), CC(0x0015), CC(0x2013), CC(0x440e), CC(0x5402), CC(0x5000), CC(0x3c20),
-@@ -490,6 +495,14 @@ static bool isArtWorkEnabled()
+@@ -490,6 +495,17 @@ static bool isArtWorkEnabled()
       case FrensSettings::emulators::SNES:
          snprintf(PATH, sizeof(PATH), "/Metadata/%s/Images/160/0/00FAD8FD.444", emulator);
          break;
 +    case FrensSettings::emulators::CPC:
 +    case FrensSettings::emulators::MSX:
 +    case FrensSettings::emulators::ZX:
++    case FrensSettings::emulators::A80:
++    case FrensSettings::emulators::WSWAN:
++    case FrensSettings::emulators::LYNX:
 +    case FrensSettings::emulators::A26:
 +    case FrensSettings::emulators::A52:
 +    case FrensSettings::emulators::A78:
@@ -1840,7 +1843,7 @@ index 263ed41..1d6b845 100644
      case FrensSettings::emulators::TI99:
          // The other emulators probe for one known title's artwork file. There is no
          // published TI-99/4A metadata pack to pick a CRC from yet, so probe the image
-@@ -1193,9 +1206,14 @@ inline void showhdmilabel()
+@@ -1193,9 +1209,14 @@ inline void showhdmilabel()
      {
          putText(SCREEN_COLS - 5, 0, "HDMI", fgcolor, bgcolor);
      }
@@ -1855,7 +1858,18 @@ index 263ed41..1d6b845 100644
  }
  
  char *menutitle = nullptr;
-@@ -4730,7 +4748,7 @@ __attribute__((noinline)) static void showSystemInfo()
+@@ -2655,7 +2676,9 @@ static void gfxSplashScreen()
+     char version[30];
+     MenuGfx::Splash page = {};
+     splashPage(page);
+-    page.version = getVersionString(version, sizeof(version), true);
++    memcpy(version, "Build ", 7); // when it was made: not the time it is
++    getVersionString(version + 6, sizeof(version) - 6);
++    page.version = version;
+     MenuGfx::drawSplash(page, 0);
+     const uint64_t shown = time_us_64();
+     MenuGfx::ClipState clip = {};
+@@ -4730,7 +4753,7 @@ __attribute__((noinline)) static void showSystemInfo()
  {
      struct Texts
      {
@@ -1864,7 +1878,7 @@ index 263ed41..1d6b845 100644
      } *t = (Texts *)Frens::f_malloc(sizeof(Texts));
      if (!t)
          return;
-@@ -4791,6 +4809,54 @@ __attribute__((noinline)) static void showSystemInfo()
+@@ -4791,6 +4814,56 @@ __attribute__((noinline)) static void showSystemInfo()
      waitForNoButtonPress();
      Frens::f_free(t);
  }
@@ -1878,7 +1892,9 @@ index 263ed41..1d6b845 100644
 +    char version[30], keys[28];
 +    MenuGfx::Splash page = {};
 +    splashPage(page);
-+    page.version = getVersionString(version, sizeof(version), true);
++    memcpy(version, "Build ", 7); // when it was made: not the time it is
++    getVersionString(version + 6, sizeof(version) - 6);
++    page.version = version;
 +    frens_pixel_t *under = page.picture && Frens::isPsramEnabled() ? (frens_pixel_t *)lwmem_malloc(W * H * sizeof(frens_pixel_t)) : nullptr;
 +    DWORD pad;
 +    waitForNoButtonPress();
@@ -1919,7 +1935,26 @@ index 263ed41..1d6b845 100644
  #endif
  
  #if FRENS_RTC
-@@ -5438,6 +5504,7 @@ static int settingGroup(int option)
+@@ -5227,6 +5300,18 @@ static void menuScreenEnd(int margintop, int marginbottom, bool restoreMode)
+ }
+ 
+ #if FRENS_GFX_MENU
++// The About page for a program with a list and settings of its own. What was on the screen comes back.
++bool menuAbout()
++{
++    int margintop = 0, marginbottom = 0;
++    if (!menuScreenBegin(&margintop, &marginbottom)) return false;
++    gfxOverGame();
++    showAbout();
++    gfxBackToGame();
++    menuScreenEnd(margintop, marginbottom, true);
++    return true;
++}
++
+ // A message on a screen of its own: no game and no list behind it. Empty lines are left out.
+ static void gfxStandAlone(MenuGfx::Message m, bool yesNo)
+ {
+@@ -5438,6 +5523,7 @@ static int settingGroup(int option)
      case MOPT_OVERCLOCK:
      case MOPT_DISABLE_PSRAM:
      case MOPT_SYSTEM_INFO:
@@ -1927,7 +1962,7 @@ index 263ed41..1d6b845 100644
      case MOPT_DATE_TIME:
      case MOPT_CONTROLLER_TEST:
      case MOPT_REBOOT:
-@@ -5472,7 +5539,7 @@ static bool settingIsAction(int option)
+@@ -5472,7 +5558,7 @@ static bool settingIsAction(int option)
  {
      return option == MOPT_EXIT_GAME || option == MOPT_RESET_GAME || option == MOPT_REBOOT_TO_LOADER || option == MOPT_SAVE_RESTORE_STATE ||
             option == MOPT_RECENT_GAMES || option == MOPT_CONTROLLER_TEST || option == MOPT_REBOOT ||
@@ -1936,7 +1971,7 @@ index 263ed41..1d6b845 100644
  }
  
  // How an option is drawn: a switch, a slider, a value to choose
-@@ -5571,6 +5638,9 @@ static void __attribute__((noinline)) gfxSettings(MenuGfx::Settings &panel, cons
+@@ -5571,6 +5657,9 @@ static void __attribute__((noinline)) gfxSettings(MenuGfx::Settings &panel, cons
  
  int showSettingsMenu(bool calledFromGame)
  {
@@ -1946,7 +1981,7 @@ index 263ed41..1d6b845 100644
      bool settingsChanged = false;
      int rval = 0;
      int margintop = 0;
-@@ -5758,8 +5828,12 @@ int showSettingsMenu(bool calledFromGame)
+@@ -5758,8 +5847,12 @@ int showSettingsMenu(bool calledFromGame)
          const bool lcdHidden = (i == MOPT_SCREENMODE && !Frens::lcdViewsOffered()) || i == MOPT_SCANLINES ||
                                 i == MOPT_SCANLINE_TYPE || i == MOPT_DISPLAY_MODE || i == MOPT_EXTERNAL_AUDIO ||
                                 i == MOPT_MENU_OVERSCAN;
@@ -1959,7 +1994,7 @@ index 263ed41..1d6b845 100644
  #endif
          if (i == MOPT_TEAR_FREE) continue;      // LCD only, listed under Screen Mode above
          if (i == MOPT_SPRITE_LIMIT) continue;  // already handled above
-@@ -5776,6 +5850,7 @@ int showSettingsMenu(bool calledFromGame)
+@@ -5776,6 +5869,7 @@ int showSettingsMenu(bool calledFromGame)
          if (i == MOPT_BOX_ART) continue;        // listed with the menu colors, below
          if (i == MOPT_MENU_TUNE || i == MOPT_MENU_CLICKS) continue; // the same
          if (i == MOPT_SYSTEM_INFO) continue;    // listed in the fixed tail, below
@@ -1967,7 +2002,7 @@ index 263ed41..1d6b845 100644
          if (i == MOPT_ENTER_BOOTSEL_MODE) continue;
          if (i == MOPT_USB_DRIVE_MODE) continue;
          if (i == MOPT_DATE_TIME) continue;      // listed in the fixed tail, below
-@@ -5855,6 +5930,10 @@ int showSettingsMenu(bool calledFromGame)
+@@ -5855,6 +5949,10 @@ int showSettingsMenu(bool calledFromGame)
      {
          visibleIndices[visibleCount++] = MOPT_SYSTEM_INFO;
      }
@@ -1978,7 +2013,7 @@ index 263ed41..1d6b845 100644
  #endif
  #if FRENS_RTC
      // Date & time sets the board's real-time clock. Rom browser only: a running game may
-@@ -6092,6 +6171,12 @@ int showSettingsMenu(bool calledFromGame)
+@@ -6092,6 +6190,12 @@ int showSettingsMenu(bool calledFromGame)
                  value = "";
                  break;
              }
@@ -1991,7 +2026,7 @@ index 263ed41..1d6b845 100644
              case MenuSettingsIndex::MOPT_BOX_ART:
              {
                  label = g_settings_visibility[MOPT_BOX_ART] > 0 ? "Pictures in list" : "Box art in list";
-@@ -6904,7 +6989,7 @@ int showSettingsMenu(bool calledFromGame)
+@@ -6904,7 +7008,7 @@ int showSettingsMenu(bool calledFromGame)
                          firstVisibleOption = selectedOptionIndex - optionWindowSize + 1; // scroll down
                  }
              }
@@ -2000,7 +2035,7 @@ index 263ed41..1d6b845 100644
              {
                  // LEFT/RIGHT on the action row cycles sub-selection
                  if (onActionRow && (pad & (LEFT | RIGHT)))
-@@ -6988,6 +7073,13 @@ int showSettingsMenu(bool calledFromGame)
+@@ -6988,6 +7092,13 @@ int showSettingsMenu(bool calledFromGame)
                              startFrames = -1;
                          }
                          break;
@@ -2014,7 +2049,7 @@ index 263ed41..1d6b845 100644
  #endif
                      case MOPT_CONTROLLER_TEST:
                      {
-@@ -8437,6 +8529,9 @@ static void __attribute__((noinline)) playOrStopWav(const char *dir, const char
+@@ -8437,6 +8548,9 @@ static void __attribute__((noinline)) playOrStopWav(const char *dir, const char
  
  void menu(const char *title, char *errorMessage, bool isFatal, bool showSplash, const char *allowedExtensions, char *rompath)
  {
@@ -2024,6 +2059,20 @@ index 263ed41..1d6b845 100644
      FRESULT fr;
      // No FIL here on purpose: it is 592 bytes and this frame lives for the
      // whole menu, on a 3 KB stack. File access goes through helpers that take
+diff --git a/menu.h b/menu.h
+index c684240..b8b2313 100644
+--- a/menu.h
++++ b/menu.h
+@@ -63,6 +63,9 @@ void showSplashScreen();
+ void menuClicks(bool direction, bool button);
+ #endif
+ int showSettingsMenu(bool calledFromGame = false);
++#if FRENS_GFX_MENU
++bool menuAbout(); // the splash page with the credits, from a program's own settings
++#endif
+ 
+ // Optional FDS disk-swap hooks. The NES emulator wires these up to its
+ // FDS implementation at startup; other emulators leave it null and the
 diff --git a/menu_browser.cpp b/menu_browser.cpp
 index ecf2611..95deca4 100644
 --- a/menu_browser.cpp
@@ -2248,7 +2297,7 @@ index a5ae0a6..695f014 100644
    nespad_states[1] = (uint8_t)nespad_states_ext[1];
  #if NESPAD_SNES_MOUSE
 diff --git a/settings.cpp b/settings.cpp
-index 9c27642..24d5bb0 100644
+index 9c27642..364ae32 100644
 --- a/settings.cpp
 +++ b/settings.cpp
 @@ -3,12 +3,22 @@
@@ -2265,12 +2314,12 @@ index 9c27642..24d5bb0 100644
      #define SETTINGSFILE "/settings_%s.dat" // File to store settings
      // At most 5 characters: the type string is also kept in char emu[6] (recentgames.h).
 -    static const char *emulatorstrings[12] = { "NES", "SMS", "GB", "MD", "MUL", "PCE", "O2E", "SNES", "TI99", "ARC", "C64", "NGP" };
-+    static const char *emulatorstrings[20] = { "NES", "SMS", "GB", "MD", "MUL", "PCE", "O2E", "SNES", "TI99", "ARC", "C64", "NGP", "CPC", "MSX", "A26", "A52", "A78", "VEC", "INTV", "ZX" };
++    static const char *emulatorstrings[23] = { "NES", "SMS", "GB", "MD", "MUL", "PCE", "O2E", "SNES", "TI99", "ARC", "C64", "NGP", "CPC", "MSX", "A26", "A52", "A78", "VEC", "INTV", "ZX", "A80", "WSW", "LYNX" };
 +    // The folder of the games, where it is not called as the settings file
 +    static const char *romFolder(int emu)
 +    {
 +        static const char *const folder[4] = { "A2600", "A5200", "A7800", "VECTREX" };
-+        return emu >= (int)A26 && emu <= (int)VECTREX ? folder[emu - (int)A26] : emulatorstrings[emu];
++        return emu == (int)A80 ? "A800" : emu == (int)WSWAN ? "WSWAN" : emu >= (int)A26 && emu <= (int)VECTREX ? folder[emu - (int)A26] : emulatorstrings[emu];
 +    }
      static char settingsFileName[21] = {};
      static emulators emulatorTypeForSettings = emulators::MULTI;
@@ -2350,10 +2399,10 @@ index 9c27642..24d5bb0 100644
      }
  #endif
 diff --git a/settings.h b/settings.h
-index 10f358b..8452cec 100644
+index 10f358b..c1e5f09 100644
 --- a/settings.h
 +++ b/settings.h
-@@ -112,7 +112,15 @@ namespace FrensSettings
+@@ -112,7 +112,18 @@ namespace FrensSettings
          TI99 = 8,
          ARCADE = 9, // every arcade game (OutRun, Phoenix, Moon Cresta, Galagino, ...): one settings file, /settings_ARC.dat
          C64 = 10,   // Commodore 64 (and C128): pico-c64
@@ -2366,7 +2415,10 @@ index 10f358b..8452cec 100644
 +        A78 = 16,   // Atari 7800: pico-Atari7800
 +        VECTREX = 17, // GCE Vectrex: pico-Vectrex
 +        INTV = 18,    // Mattel Intellivision: pico-Intellivision
-+        ZX = 19       // ZX Spectrum: pico-Spectrum; its games are in /zxspectrum
++        ZX = 19,      // ZX Spectrum: pico-Spectrum; its games are in /zxspectrum
++        A80 = 20,     // Atari 800XL and 130XE: pico-Atari800
++        WSWAN = 21,   // WonderSwan and WonderSwan Color: pico-WonderSwan
++        LYNX = 22     // Atari Lynx: pico-Lynx
      } emulators;
      static emulators emulatorType = NES;
      void initSettings(emulators emu) ;
